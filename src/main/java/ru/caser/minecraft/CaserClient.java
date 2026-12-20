@@ -1,25 +1,36 @@
 package ru.caser.minecraft;
 
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.item.ItemGroups;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.TypedActionResult;
 
 public class CaserClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        ItemGroupEvents.modifyEntriesEvent(ItemGroups.TOOLS)
-            .register(entries -> entries.add(CaserMod.CASER));
+        ItemGroupEvents.modifyEntriesEvent(ItemGroups.TOOLS).register(entries -> {
+            ItemStack terminal = new ItemStack(Items.NETHER_STAR);
+            terminal.set(DataComponentTypes.CUSTOM_NAME,
+                    Text.literal("CASER Терминал").formatted(Formatting.GOLD, Formatting.BOLD));
+            entries.add(terminal);
+        });
 
         UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (player.getStackInHand(hand).isOf(CaserMod.CASER)) {
+            ItemStack stack = player.getStackInHand(hand);
+            if (stack.isOf(Items.NETHER_STAR)) {
                 if (world.isClient) {
-                    net.minecraft.client.MinecraftClient.getInstance().setScreen(new CaserScreen());
+                    MinecraftClient.getInstance().setScreen(new CaserScreen());
                 }
-                return TypedActionResult.success(player.getStackInHand(hand), world.isClient);
+                return TypedActionResult.success(stack);
             }
-            return TypedActionResult.pass(player.getStackInHand(hand));
+            return TypedActionResult.pass(stack);
         });
     }
 }
