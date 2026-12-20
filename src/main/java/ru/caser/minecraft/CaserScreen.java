@@ -586,5 +586,3 @@ public class CaserScreen extends Screen {
         return false;
     }
 }
-    }
-}
