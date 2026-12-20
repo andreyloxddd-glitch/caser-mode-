@@ -283,19 +283,24 @@ public class CaserMod implements ModInitializer {
             return TypedActionResult.pass(stack);
         });
 
-        // Боевые способности (Клинок Вампира и мега-отбрасывание Банхаммера Админа)
+        // Боевые способности (Клинок Вампира и запуск в стратосферу от Банхаммера Админа)
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (!world.isClient && player instanceof ServerPlayerEntity sp) {
                 String artId = CaserArtifacts.getArtifactId(sp.getMainHandStack());
                 if ("vampire_blade".equals(artId)) {
                     sp.heal(2.0f);
                 } else if ("ban_hammer".equals(artId)) {
-                    Vec3d dir = sp.getRotationVector().normalize();
-                    entity.setVelocity(dir.x * 6.5, 2.8, dir.z * 6.5);
-                    entity.velocityModified = true;
-                    if (entity instanceof LivingEntity living) {
-                        living.takeKnockback(5.0, -dir.x, -dir.z);
+                    Vec3d dir = sp.getRotationVector();
+                    Vec3d horiz = new Vec3d(dir.x, 0, dir.z);
+                    if (horiz.lengthSquared() > 0.0001) {
+                        horiz = horiz.normalize();
                     }
+                    // Снимаем с земли и задаём огромный импульс вверх (6.5) + вперёд (4.2)
+                    entity.setOnGround(false);
+                    entity.setVelocity(horiz.x * 4.2, 6.5, horiz.z * 4.2);
+                    entity.velocityModified = true;
+                    entity.scheduleVelocityUpdate();
+
                     sp.getServerWorld().spawnParticles(ParticleTypes.EXPLOSION_EMITTER, entity.getX(), entity.getY() + 1.0, entity.getZ(), 1, 0, 0, 0, 0);
                     world.playSound(null, entity.getBlockPos(), SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.PLAYERS, 1.2f, 0.8f);
                     world.playSound(null, entity.getBlockPos(), SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 0.8f, 1.2f);
