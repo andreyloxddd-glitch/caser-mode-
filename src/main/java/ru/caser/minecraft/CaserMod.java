@@ -1,146 +1,152 @@
 package ru.caser.minecraft;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.scoreboard.Scoreboard;
-import net.minecraft.scoreboard.ScoreboardCriterion;
-import net.minecraft.scoreboard.ScoreboardObjective;
-import net.minecraft.server.MinecraftServer;
+import net.minecraft.item.Items;
+import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.util.Formatting;
 
-import static net.minecraft.server.command.CommandManager.argument;
-import static net.minecraft.server.command.CommandManager.literal;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public class CaserMod implements ModInitializer {
-    public static final String MOD_ID = "caser_minecraft";
-    public static final Item CASER = Registry.register(Registries.ITEM,
-        Identifier.of(MOD_ID, "caser"), new CaserItem(new Item.Settings().maxCount(1)));
-    private static final String BALANCE = "cas_balance";
-    private static final String WINS = "cas_wins";
-    private static final String FAILS = "cas_fails";
+    public static final String MOD_ID = "caser-minecraft";
 
-    @Override public void onInitialize() {
+    public static class PlayerData {
+        public int balance = 500;
+        public int casesOpened = 0;
+        public int totalSpent = 0;
+        public String bestDrop = "Пока нет";
+    }
+
+    private static final Map<UUID, PlayerData> DATA = new HashMap<>();
+
+    public static PlayerData getData(UUID uuid) {
+        return DATA.computeIfAbsent(uuid, k -> new PlayerData());
+    }
+
+    @Override
+    public void onInitialize() {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayerEntity player = handler.getPlayer();
-            ensureObjectives(server);
-            if (!player.getCommandTags().contains("caser_received")) {
-                player.giveItemStack(new ItemStack(CASER));
-                player.addCommandTag("caser_received");
-                player.sendMessage(Text.literal("§d[CASER] §fПредмет «Кейсер» выдан! Используй его, чтобы открыть меню."), false);
-            }
+            getData(player.getUuid());
         });
-        ServerLifecycleEvents.SERVER_STARTED.register(CaserMod::ensureObjectives);
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-            dispatcher.register(literal("caser")
-                .then(literal("balance").executes(ctx -> {
-                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                    p.sendMessage(Text.literal("§dCAS Balance: §f" + getScore(p, BALANCE) + " CAS"), false);
-                    return 1;
-                }))
-                .then(literal("sellall").executes(ctx -> sellAll(ctx.getSource().getPlayerOrThrow())))
-                .then(literal("claim").then(argument("reward", StringArgumentType.word())
-                    .executes(ctx -> claim(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "reward")))))
-                .then(literal("trial").then(argument("difficulty", StringArgumentType.word())
-                    .executes(ctx -> trial(ctx.getSource().getPlayerOrThrow(), StringArgumentType.getString(ctx, "difficulty")))))
-                .then(literal("stats").executes(ctx -> {
-                    ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                    p.sendMessage(Text.literal("§d[CASER] §fПобеды: §a" + getScore(p, WINS) + " §7| §fНеудачи: §c" + getScore(p, FAILS)), false);
-                    return 1;
-                }))));
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            dispatcher.register(CommandManager.literal("caser")
+                    .then(CommandManager.literal("give")
+                            .executes(ctx -> {
+                                ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                                ItemStack item = new ItemStack(Items.NETHER_STAR);
+                                item.set(DataComponentTypes.CUSTOM_NAME,
+                                        Text.literal("CASER Терминал").formatted(Formatting.GOLD, Formatting.BOLD));
+                                player.getInventory().offerOrDrop(item);
+                                player.sendMessage(Text.literal("§6[CASER] §fВам выдан терминал кейсов! Нажмите ПКМ с ним в руке."), false);
+                                return 1;
+                            }))
+                    .then(CommandManager.literal("add")
+                            .then(CommandManager.argument("amount", IntegerArgumentType.integer(1))
+                                    .executes(ctx -> {
+                                        ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                                        int amount = IntegerArgumentType.getInteger(ctx, "amount");
+                                        PlayerData d = getData(player.getUuid());
+                                        d.balance += amount;
+                                        player.sendMessage(Text.literal("§6[CASER] §a+" + amount + " CAS§f. Баланс: §e" + d.balance + " CAS"), false);
+                                        return 1;
+                                    })))
+                    .then(CommandManager.literal("sellall")
+                            .executes(ctx -> {
+                                ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                                int earned = sellOres(player);
+                                PlayerData d = getData(player.getUuid());
+                                if (earned > 0) {
+                                    d.balance += earned;
+                                    player.sendMessage(Text.literal("§6[CASER] §fПроданы руды на сумму §a+" + earned + " CAS§f! Баланс: §e" + d.balance + " CAS"), false);
+                                } else {
+                                    player.sendMessage(Text.literal("§6[CASER] §cВ инвентаре нет руд для продажи (уголь, железо, золото, алмазы, изумруды, незерит)."), false);
+                                }
+                                return 1;
+                            }))
+                    .then(CommandManager.literal("claim")
+                            .then(CommandManager.argument("caseId", StringArgumentType.word())
+                                    .then(CommandManager.argument("dropIndex", IntegerArgumentType.integer(0))
+                                            .executes(ctx -> {
+                                                ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                                                String caseId = StringArgumentType.getString(ctx, "caseId");
+                                                int dropIndex = IntegerArgumentType.getInteger(ctx, "dropIndex");
+                                                CaserCases.CaseDef c = findCase(caseId);
+                                                if (c != null && dropIndex >= 0 && dropIndex < c.drops.size()) {
+                                                    CaserCases.DropEntry drop = c.drops.get(dropIndex);
+                                                    player.getInventory().offerOrDrop(drop.createStack());
+                                                    player.sendMessage(Text.literal("§6[CASER] §fВы забрали: §e" + drop.name), false);
+                                                }
+                                                return 1;
+                                            }))))
+                    .then(CommandManager.literal("quicksell")
+                            .then(CommandManager.argument("amount", IntegerArgumentType.integer(1))
+                                    .executes(ctx -> {
+                                        ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                                        int amount = IntegerArgumentType.getInteger(ctx, "amount");
+                                        PlayerData d = getData(player.getUuid());
+                                        d.balance += amount;
+                                        player.sendMessage(Text.literal("§6[CASER] §fДроп продан за §a+" + amount + " CAS§f! Баланс: §e" + d.balance + " CAS"), false);
+                                        return 1;
+                                    })))
+                    .then(CommandManager.literal("spend")
+                            .then(CommandManager.argument("amount", IntegerArgumentType.integer(1))
+                                    .then(CommandManager.argument("dropName", StringArgumentType.greedyString())
+                                            .executes(ctx -> {
+                                                ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                                                int amount = IntegerArgumentType.getInteger(ctx, "amount");
+                                                String dropName = StringArgumentType.getString(ctx, "dropName");
+                                                PlayerData d = getData(player.getUuid());
+                                                d.balance = Math.max(0, d.balance - amount);
+                                                d.casesOpened++;
+                                                d.totalSpent += amount;
+                                                d.bestDrop = dropName;
+                                                return 1;
+                                            }))))
+            );
+        });
     }
 
-    private static void ensureObjectives(MinecraftServer server) {
-        Scoreboard board = server.getScoreboard();
-        addObjectiveIfMissing(board, BALANCE, "CAS");
-        addObjectiveIfMissing(board, WINS, "CAS Wins");
-        addObjectiveIfMissing(board, FAILS, "CAS Fails");
-    }
-    private static void addObjectiveIfMissing(Scoreboard board, String name, String display) {
-        if (board.getNullableObjective(name) == null)
-            board.addObjective(name, ScoreboardCriterion.DUMMY, Text.literal(display), ScoreboardCriterion.RenderType.INTEGER, false, null);
-    }
-    private static int getScore(ServerPlayerEntity p, String name) {
-        ensureObjectives(p.getServer());
-        Scoreboard b = p.getServer().getScoreboard();
-        ScoreboardObjective o = b.getNullableObjective(name);
-        return b.getOrCreateScore(p, o).getScore();
-    }
-    private static void setScore(ServerPlayerEntity p, String name, int value) {
-        ensureObjectives(p.getServer());
-        Scoreboard b = p.getServer().getScoreboard();
-        b.getOrCreateScore(p, b.getNullableObjective(name)).setScore(Math.max(0, value));
-    }
-    private static void addScore(ServerPlayerEntity p, String name, int amount) { setScore(p, name, getScore(p, name) + amount); }
-
-    private static int sellAll(ServerPlayerEntity p) {
-        int earned = 0;
-        for (int i = 0; i < p.getInventory().size(); i++) {
-            ItemStack stack = p.getInventory().getStack(i);
-            int price = priceOf(stack);
-            if (price > 0) { earned += price * stack.getCount(); p.getInventory().setStack(i, ItemStack.EMPTY); }
+    private static CaserCases.CaseDef findCase(String id) {
+        for (CaserCases.CaseDef c : CaserCases.ALL_CASES) {
+            if (c.id.equals(id)) return c;
         }
-        if (earned > 0) addScore(p, BALANCE, earned);
-        p.sendMessage(Text.literal(earned > 0 ? "§d[CASER] §fПродажа завершена: §a+" + earned + " CAS" : "§d[CASER] §fНет предметов, доступных для продажи."), false);
-        return earned;
-    }
-    public static int priceOf(ItemStack stack) {
-        if (stack.isEmpty()) return 0;
-        return switch (Registries.ITEM.getId(stack.getItem()).toString()) {
-            case "minecraft:diamond" -> 100; case "minecraft:emerald" -> 40;
-            case "minecraft:netherite_ingot" -> 500; case "minecraft:gold_block" -> 90;
-            case "minecraft:ancient_debris" -> 150; case "minecraft:enchanted_golden_apple" -> 350;
-            case "minecraft:heart_of_the_sea" -> 200; case "minecraft:iron_ingot" -> 8;
-            case "minecraft:gold_ingot" -> 12; case "minecraft:lapis_lazuli" -> 5;
-            case "minecraft:redstone" -> 2; case "minecraft:amethyst_shard" -> 15;
-            case "minecraft:quartz" -> 4; default -> 0;
-        };
-    }
-    private static int claim(ServerPlayerEntity p, String reward) {
-        int cost; ItemStack item;
-        switch (reward) {
-            case "diamond" -> { cost = 250; item = new ItemStack(net.minecraft.item.Items.DIAMOND, 3); }
-            case "apple" -> { cost = 700; item = new ItemStack(net.minecraft.item.Items.ENCHANTED_GOLDEN_APPLE); }
-            case "netherite" -> { cost = 1800; item = new ItemStack(net.minecraft.item.Items.NETHERITE_INGOT, 4); }
-            case "elytra" -> { cost = 6000; item = new ItemStack(net.minecraft.item.Items.ELYTRA); }
-            case "dragon_egg" -> { cost = 12000; item = new ItemStack(net.minecraft.item.Items.DRAGON_EGG); }
-            default -> { p.sendMessage(Text.literal("§cНеизвестная награда."), false); return 0; }
-        }
-        int balance = getScore(p, BALANCE);
-        if (balance < cost) { p.sendMessage(Text.literal("§cНедостаточно CAS. Нужно: " + cost + ", у тебя: " + balance), false); return 0; }
-        setScore(p, BALANCE, balance - cost);
-        if (!p.getInventory().insertStack(item)) p.dropItem(item, false);
-        p.sendMessage(Text.literal("§d[CASER] §fПолучено: §e" + item.getName().getString()), false);
-        return 1;
+        return null;
     }
 
-    // Результат испытания зависит от уровня опыта игрока, а не от случайного броска.
-    private static int trial(ServerPlayerEntity p, String difficulty) {
-        int fee, required, reward;
-        switch (difficulty.toLowerCase()) {
-            case "easy" -> { fee = 50; required = 5; reward = 100; }
-            case "normal" -> { fee = 150; required = 15; reward = 350; }
-            case "hard" -> { fee = 300; required = 30; reward = 800; }
-            default -> { p.sendMessage(Text.literal("§cСложность: easy, normal или hard."), false); return 0; }
+    private static int sellOres(ServerPlayerEntity player) {
+        Map<Item, Integer> prices = Map.of(
+                Items.COAL, 2,
+                Items.RAW_IRON, 5,
+                Items.IRON_INGOT, 7,
+                Items.RAW_GOLD, 10,
+                Items.GOLD_INGOT, 15,
+                Items.EMERALD, 35,
+                Items.DIAMOND, 100,
+                Items.ANCIENT_DEBRIS, 500,
+                Items.NETHERITE_INGOT, 2000
+        );
+
+        int total = 0;
+        for (int i = 0; i < player.getInventory().size(); i++) {
+            ItemStack stack = player.getInventory().getStack(i);
+            if (!stack.isEmpty() && prices.containsKey(stack.getItem())) {
+                total += stack.getCount() * prices.get(stack.getItem());
+                player.getInventory().setStack(i, ItemStack.EMPTY);
+            }
         }
-        int balance = getScore(p, BALANCE);
-        if (balance < fee) { p.sendMessage(Text.literal("§cДля испытания нужно " + fee + " CAS."), false); return 0; }
-        setScore(p, BALANCE, balance - fee);
-        if (p.experienceLevel >= required) {
-            addScore(p, BALANCE, reward); addScore(p, WINS, 1);
-            p.sendMessage(Text.literal("§a[CASER] Испытание пройдено! +" + reward + " CAS."), false);
-        } else {
-            addScore(p, FAILS, 1);
-            p.sendMessage(Text.literal("§c[CASER] Испытание не пройдено. Потрачен входной взнос " + fee + " CAS. Требуется " + required + " уровень опыта."), false);
-        }
-        return 1;
+        return total;
     }
 }
