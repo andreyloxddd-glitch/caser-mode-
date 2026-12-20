@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "caser_minecraft",
+  "version": "${version}",
+  "name": "CASER: Minecraft",
+  "description": "A Minecraft-themed item shop and collection interface.",
+  "authors": ["CASER Community"],
+  "environment": "*",
+  "entrypoints": {
+    "main": ["ru.caser.minecraft.CaserMod"],
+    "client": ["ru.caser.minecraft.CaserClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
