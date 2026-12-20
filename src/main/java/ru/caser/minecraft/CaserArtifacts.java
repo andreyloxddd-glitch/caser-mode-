@@ -113,8 +113,8 @@ public class CaserArtifacts {
                 "Бур Шахтёра",
                 Items.NETHERITE_PICKAXE,
                 Formatting.GREEN,
-                "Турбо-копка",
-                "Даёт Спешку III и Ночное зрение, пока в руке"
+                "Туннель 3x3",
+                "Копает область 3x3 блока! Даёт Спешку III и Ночное зрение (Shift — 1x1)"
         ));
         register(new ArtifactDef(
                 "regen_talisman",
@@ -146,7 +146,7 @@ public class CaserArtifacts {
                 Items.MACE,
                 Formatting.RED,
                 "Улетай на спавн",
-                "Удар с огромной силой отправляет врага в стратосферу"
+                "Мега-удар запускает врага в космос и на 60 блоков назад!"
         ));
         register(new ArtifactDef(
                 "shawarma",
@@ -162,7 +162,7 @@ public class CaserArtifacts {
                 Items.QUARTZ_STAIRS,
                 Formatting.WHITE,
                 "Коричневая тяга",
-                "Надень на голову: полёт в выживании + дымовой след позади!"
+                "ПКМ с унитазом в руке: надевает на голову! Даёт полёт и дым!"
         ));
     }
 
