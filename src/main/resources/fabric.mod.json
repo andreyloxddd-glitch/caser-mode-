@@ -1,19 +1,25 @@
 {
   "schemaVersion": 1,
-  "id": "caser_minecraft",
-  "version": "${version}",
-  "name": "CASER: Minecraft",
-  "description": "A Minecraft-themed item shop and collection interface.",
-  "authors": ["CASER Community"],
+  "id": "caser-minecraft",
+  "version": "1.0.0",
+  "name": "CASER Minecraft",
+  "description": "Симулятор открытия кейсов CASER с предметами Minecraft",
+  "authors": [
+    "CASER"
+  ],
   "environment": "*",
   "entrypoints": {
-    "main": ["ru.caser.minecraft.CaserMod"],
-    "client": ["ru.caser.minecraft.CaserClient"]
+    "main": [
+      "ru.caser.minecraft.CaserMod"
+    ],
+    "client": [
+      "ru.caser.minecraft.CaserClient"
+    ]
   },
   "depends": {
-    "fabricloader": ">=0.16.0",
+    "fabricloader": "\u003E=0.16.0",
     "minecraft": "~1.21.1",
-    "java": ">=21",
+    "java": "\u003E=21",
     "fabric-api": "*"
   }
 }
