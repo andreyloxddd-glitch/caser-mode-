@@ -124,6 +124,46 @@ public class CaserArtifacts {
                 "Дыхание жизни",
                 "Постоянная Регенерация I, пока лежит в инвентаре"
         ));
+        register(new ArtifactDef(
+                "monowheel",
+                "Моноколесо",
+                Items.MINECART,
+                Formatting.AQUA,
+                "Курьерский дрифт",
+                "Держи в руке для дикого разгона по земле, ПКМ — турбо-рывок с дымом!"
+        ));
+        register(new ArtifactDef(
+                "clown_horn",
+                "Клоунский Гудок",
+                Items.GOAT_HORN,
+                Formatting.LIGHT_PURPLE,
+                "Цирк уехал",
+                "ПКМ: гудит и заставляет всех мобов вокруг смешно подпрыгивать"
+        ));
+        register(new ArtifactDef(
+                "ban_hammer",
+                "Банхаммер Админа",
+                Items.MACE,
+                Formatting.RED,
+                "Улетай на спавн",
+                "Удар с огромной силой отправляет врага в стратосферу"
+        ));
+        register(new ArtifactDef(
+                "shawarma",
+                "Божественная Шаурма",
+                Items.COOKED_BEEF,
+                Formatting.GOLD,
+                "Сытость на максимум",
+                "ПКМ: полностью утоляет голод и даёт 5 золотых сердец (не тратится!)"
+        ));
+        register(new ArtifactDef(
+                "flying_toilet",
+                "Реактивный Унитаз",
+                Items.QUARTZ_STAIRS,
+                Formatting.WHITE,
+                "Коричневая тяга",
+                "Надень на голову: полёт в выживании + дымовой след позади!"
+        ));
     }
 
     private static void register(ArtifactDef def) {
