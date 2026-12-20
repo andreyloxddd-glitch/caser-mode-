@@ -17,9 +17,9 @@ public class CaserScreen extends Screen {
         addButton("Награды", b -> { page = 1; build(); }, cx - 105, top - 39, 95);
         addButton("Испытания", b -> { page = 2; build(); }, cx - 5, top - 39, 95);
         addButton("Продать всё", b -> run("caser sellall"), cx + 95, top - 39, 105);
-        if (page == 0) {
-            addButton("Открыть магазин наград", b -> { page = 1; build(); }, cx - 105, top + 67, 210, 24);
-            addButton("Моя статистика", b -> run("caser stats"), cx - 105, top + 98, 210, 20);
+               if (page == 0) {
+            addButton("Открыть магазин наград", b -> { page = 1; build(); }, cx - 105, top + 67, 210);
+            addButton("Моя статистика", b -> run("caser stats"), cx - 105, top + 98, 210);
         } else if (page == 1) {
             addButton("3 алмаза — 250 CAS", b -> run("caser claim diamond"), cx - 190, top + 15, 180);
             addButton("Золотое яблоко — 700 CAS", b -> run("caser claim apple"), cx + 10, top + 15, 180);
