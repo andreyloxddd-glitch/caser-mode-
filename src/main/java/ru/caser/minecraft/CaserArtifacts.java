@@ -117,6 +117,14 @@ public class CaserArtifacts {
                 "Копает область 3x3 блока! Даёт Спешку III и Ночное зрение (Shift — 1x1)"
         ));
         register(new ArtifactDef(
+                "lumber_axe",
+                "Топор Лесоруба",
+                Items.NETHERITE_AXE,
+                Formatting.GREEN,
+                "Лесоповал",
+                "Срубает всё дерево целиком с одного бревна! (Shift — 1 блок)"
+        ));
+        register(new ArtifactDef(
                 "regen_talisman",
                 "Талисман Регенерации",
                 Items.TOTEM_OF_UNDYING,
