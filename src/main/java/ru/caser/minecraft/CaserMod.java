@@ -299,7 +299,6 @@ public class CaserMod implements ModInitializer {
                     entity.setOnGround(false);
                     entity.setVelocity(horiz.x * 4.2, 6.5, horiz.z * 4.2);
                     entity.velocityModified = true;
-                    entity.scheduleVelocityUpdate();
 
                     sp.getServerWorld().spawnParticles(ParticleTypes.EXPLOSION_EMITTER, entity.getX(), entity.getY() + 1.0, entity.getZ(), 1, 0, 0, 0, 0);
                     world.playSound(null, entity.getBlockPos(), SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.PLAYERS, 1.2f, 0.8f);
