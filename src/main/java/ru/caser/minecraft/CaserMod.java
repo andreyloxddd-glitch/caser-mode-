@@ -22,6 +22,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -37,12 +38,15 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 
@@ -78,7 +82,7 @@ public class CaserMod implements ModInitializer {
 
     private static final Map<UUID, PlayerData> DATA = new HashMap<>();
     private static final Set<UUID> FLIGHT_GRANTED = new HashSet<>();
-    private static final Set<UUID> BREAKING_3X3 = new HashSet<>();
+    private static final Set<UUID> MULTI_BREAKING = new HashSet<>();
 
     public static PlayerData getData(UUID uuid) {
         return DATA.computeIfAbsent(uuid, k -> new PlayerData());
@@ -90,36 +94,40 @@ public class CaserMod implements ModInitializer {
             getData(handler.getPlayer().getUuid());
         });
 
-        // Копание 3x3 для Бура Шахтёра (с учётом стороны блока, если не зажат Shift)
+        // Массовая добыча: Бур Шахтёра (3x3) и Топор Лесоруба (полная вырубка дерева)
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
             if (world.isClient || !(player instanceof ServerPlayerEntity sp)) return;
             if (sp.isSneaking()) return;
-            if (BREAKING_3X3.contains(sp.getUuid())) return;
+            if (MULTI_BREAKING.contains(sp.getUuid())) return;
 
             ItemStack tool = sp.getMainHandStack();
-            if (!"miner_drill".equals(CaserArtifacts.getArtifactId(tool))) return;
+            String artId = CaserArtifacts.getArtifactId(tool);
 
-            Direction.Axis axis = getBreakAxis(sp);
-            BREAKING_3X3.add(sp.getUuid());
-            try {
-                for (int a = -1; a <= 1; a++) {
-                    for (int b = -1; b <= 1; b++) {
-                        if (a == 0 && b == 0) continue;
-                        BlockPos targetPos = switch (axis) {
-                            case Y -> pos.add(a, 0, b);
-                            case X -> pos.add(0, a, b);
-                            case Z -> pos.add(a, b, 0);
-                        };
-                        BlockState targetState = world.getBlockState(targetPos);
-                        if (!targetState.isAir()
-                                && targetState.getHardness(world, targetPos) >= 0
-                                && tool.isSuitableFor(targetState)) {
-                            sp.interactionManager.tryBreakBlock(targetPos);
+            if ("miner_drill".equals(artId)) {
+                Direction.Axis axis = getBreakAxis(sp);
+                MULTI_BREAKING.add(sp.getUuid());
+                try {
+                    for (int a = -1; a <= 1; a++) {
+                        for (int b = -1; b <= 1; b++) {
+                            if (a == 0 && b == 0) continue;
+                            BlockPos targetPos = switch (axis) {
+                                case Y -> pos.add(a, 0, b);
+                                case X -> pos.add(0, a, b);
+                                case Z -> pos.add(a, b, 0);
+                            };
+                            BlockState targetState = world.getBlockState(targetPos);
+                            if (!targetState.isAir()
+                                    && targetState.getHardness(world, targetPos) >= 0
+                                    && tool.isSuitableFor(targetState)) {
+                                sp.interactionManager.tryBreakBlock(targetPos);
+                            }
                         }
                     }
+                } finally {
+                    MULTI_BREAKING.remove(sp.getUuid());
                 }
-            } finally {
-                BREAKING_3X3.remove(sp.getUuid());
+            } else if ("lumber_axe".equals(artId) && state.isIn(BlockTags.LOGS)) {
+                fellTree(world, sp, pos);
             }
         });
 
@@ -295,7 +303,6 @@ public class CaserMod implements ModInitializer {
                     if (horiz.lengthSquared() > 0.0001) {
                         horiz = horiz.normalize();
                     }
-                    // Снимаем с земли и задаём огромный импульс вверх (6.5) + вперёд (4.2)
                     entity.setOnGround(false);
                     entity.setVelocity(horiz.x * 4.2, 6.5, horiz.z * 4.2);
                     entity.velocityModified = true;
@@ -467,6 +474,41 @@ public class CaserMod implements ModInitializer {
         });
     }
 
+    private static void fellTree(World world, ServerPlayerEntity player, BlockPos startPos) {
+        Set<BlockPos> visited = new HashSet<>();
+        Queue<BlockPos> queue = new ArrayDeque<>();
+        queue.add(startPos);
+        visited.add(startPos);
+
+        MULTI_BREAKING.add(player.getUuid());
+        try {
+            int broken = 0;
+            while (!queue.isEmpty() && broken < 180) {
+                BlockPos current = queue.poll();
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dy = 0; dy <= 1; dy++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            if (dx == 0 && dy == 0 && dz == 0) continue;
+                            BlockPos next = current.add(dx, dy, dz);
+                            if (visited.add(next)) {
+                                BlockState nextState = world.getBlockState(next);
+                                if (nextState.isIn(BlockTags.LOGS)) {
+                                    queue.add(next);
+                                    player.interactionManager.tryBreakBlock(next);
+                                    broken++;
+                                } else if (nextState.isIn(BlockTags.LEAVES)) {
+                                    player.interactionManager.tryBreakBlock(next);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            MULTI_BREAKING.remove(player.getUuid());
+        }
+    }
+
     private static Direction.Axis getBreakAxis(ServerPlayerEntity player) {
         HitResult hit = player.raycast(6.0, 0.0f, false);
         if (hit instanceof BlockHitResult bhr) {
@@ -525,6 +567,7 @@ public class CaserMod implements ModInitializer {
                 case "shawarma" -> 220;
                 case "monowheel" -> 350;
                 case "hermes_boots" -> 400;
+                case "lumber_axe" -> 850;
                 case "regen_talisman" -> 950;
                 case "miner_drill" -> 1400;
                 case "flying_toilet" -> 1800;
