@@ -6,8 +6,10 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.block.BlockState;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
@@ -29,8 +31,11 @@ import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.TypedActionResult;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
@@ -73,6 +78,7 @@ public class CaserMod implements ModInitializer {
 
     private static final Map<UUID, PlayerData> DATA = new HashMap<>();
     private static final Set<UUID> FLIGHT_GRANTED = new HashSet<>();
+    private static final Set<UUID> BREAKING_3X3 = new HashSet<>();
 
     public static PlayerData getData(UUID uuid) {
         return DATA.computeIfAbsent(uuid, k -> new PlayerData());
@@ -84,7 +90,40 @@ public class CaserMod implements ModInitializer {
             getData(handler.getPlayer().getUuid());
         });
 
-        // Пассивные способности артефактов (включая Ботинки Полёта, Моноколесо и Реактивный Унитаз)
+        // Копание 3x3 для Бура Шахтёра (с учётом стороны блока, если не зажат Shift)
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
+            if (world.isClient || !(player instanceof ServerPlayerEntity sp)) return;
+            if (sp.isSneaking()) return;
+            if (BREAKING_3X3.contains(sp.getUuid())) return;
+
+            ItemStack tool = sp.getMainHandStack();
+            if (!"miner_drill".equals(CaserArtifacts.getArtifactId(tool))) return;
+
+            Direction.Axis axis = getBreakAxis(sp);
+            BREAKING_3X3.add(sp.getUuid());
+            try {
+                for (int a = -1; a <= 1; a++) {
+                    for (int b = -1; b <= 1; b++) {
+                        if (a == 0 && b == 0) continue;
+                        BlockPos targetPos = switch (axis) {
+                            case Y -> pos.add(a, 0, b);
+                            case X -> pos.add(0, a, b);
+                            case Z -> pos.add(a, b, 0);
+                        };
+                        BlockState targetState = world.getBlockState(targetPos);
+                        if (!targetState.isAir()
+                                && targetState.getHardness(world, targetPos) >= 0
+                                && tool.isSuitableFor(targetState)) {
+                            sp.interactionManager.tryBreakBlock(targetPos);
+                        }
+                    }
+                }
+            } finally {
+                BREAKING_3X3.remove(sp.getUuid());
+            }
+        });
+
+        // Пассивные способности артефактов
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
                 String headId = CaserArtifacts.getArtifactId(player.getEquippedStack(EquipmentSlot.HEAD));
@@ -160,6 +199,18 @@ public class CaserMod implements ModInitializer {
             if (artId == null || world.isClient || !(player instanceof ServerPlayerEntity sp)) {
                 return TypedActionResult.pass(stack);
             }
+
+            // Реактивный Унитаз — надевается на голову по ПКМ!
+            if ("flying_toilet".equals(artId)) {
+                ItemStack currentHead = sp.getEquippedStack(EquipmentSlot.HEAD).copy();
+                ItemStack toiletToEquip = stack.copy();
+                sp.equipStack(EquipmentSlot.HEAD, toiletToEquip);
+                sp.setStackInHand(hand, currentHead);
+                world.playSound(null, sp.getBlockPos(), SoundEvents.ITEM_ARMOR_EQUIP_GENERIC.value(), SoundCategory.PLAYERS, 1.0f, 1.0f);
+                sp.sendMessage(Text.literal("§b[CASER] §fРеактивный Унитаз надет на голову! Жми двойной пробел для полёта!"), true);
+                return TypedActionResult.success(sp.getStackInHand(hand));
+            }
+
             if (sp.getItemCooldownManager().isCoolingDown(stack.getItem())) {
                 return TypedActionResult.pass(stack);
             }
@@ -178,7 +229,7 @@ public class CaserMod implements ModInitializer {
                 world.playSound(null, sp.getBlockPos(), SoundEvents.EVENT_RAID_HORN.value(), SoundCategory.PLAYERS, 1.0f, 1.8f);
                 Box area = sp.getBoundingBox().expand(10.0);
                 for (LivingEntity mob : world.getEntitiesByClass(LivingEntity.class, area, e -> e != sp)) {
-                    mob.addVelocity(0, 0.75, 0);
+                    mob.addVelocity(0, 0.9, 0);
                     mob.velocityModified = true;
                 }
                 sp.getServerWorld().spawnParticles(ParticleTypes.NOTE, sp.getX(), sp.getY() + 1.5, sp.getZ(), 20, 2.0, 1.0, 2.0, 0.5);
@@ -232,17 +283,22 @@ public class CaserMod implements ModInitializer {
             return TypedActionResult.pass(stack);
         });
 
-        // Боевые способности (Клинок Вампира и Банхаммер Админа)
+        // Боевые способности (Клинок Вампира и мега-отбрасывание Банхаммера Админа)
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (!world.isClient && player instanceof ServerPlayerEntity sp) {
                 String artId = CaserArtifacts.getArtifactId(sp.getMainHandStack());
                 if ("vampire_blade".equals(artId)) {
                     sp.heal(2.0f);
                 } else if ("ban_hammer".equals(artId)) {
-                    Vec3d dir = sp.getRotationVector();
-                    entity.addVelocity(dir.x * 2.5, 1.8, dir.z * 2.5);
+                    Vec3d dir = sp.getRotationVector().normalize();
+                    entity.setVelocity(dir.x * 6.5, 2.8, dir.z * 6.5);
                     entity.velocityModified = true;
-                    world.playSound(null, entity.getBlockPos(), SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.PLAYERS, 1.0f, 1.2f);
+                    if (entity instanceof LivingEntity living) {
+                        living.takeKnockback(5.0, -dir.x, -dir.z);
+                    }
+                    sp.getServerWorld().spawnParticles(ParticleTypes.EXPLOSION_EMITTER, entity.getX(), entity.getY() + 1.0, entity.getZ(), 1, 0, 0, 0, 0);
+                    world.playSound(null, entity.getBlockPos(), SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.PLAYERS, 1.2f, 0.8f);
+                    world.playSound(null, entity.getBlockPos(), SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 0.8f, 1.2f);
                 }
             }
             return ActionResult.PASS;
@@ -405,6 +461,18 @@ public class CaserMod implements ModInitializer {
                                             }))))
             );
         });
+    }
+
+    private static Direction.Axis getBreakAxis(ServerPlayerEntity player) {
+        HitResult hit = player.raycast(6.0, 0.0f, false);
+        if (hit instanceof BlockHitResult bhr) {
+            return bhr.getSide().getAxis();
+        }
+        float pitch = player.getPitch();
+        if (Math.abs(pitch) > 55.0f) {
+            return Direction.Axis.Y;
+        }
+        return player.getHorizontalFacing().getAxis();
     }
 
     private static boolean hasArtifactInInventory(ServerPlayerEntity player, String id) {
