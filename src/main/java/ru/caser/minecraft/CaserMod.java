@@ -242,7 +242,7 @@ public class CaserMod implements ModInitializer {
                     Vec3d dir = sp.getRotationVector();
                     entity.addVelocity(dir.x * 2.5, 1.8, dir.z * 2.5);
                     entity.velocityModified = true;
-                    world.playSound(null, entity.getBlockPos(), SoundEvents.ENTITY_ANVIL_LAND, SoundCategory.PLAYERS, 1.0f, 1.2f);
+                    world.playSound(null, entity.getBlockPos(), SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.PLAYERS, 1.0f, 1.2f);
                 }
             }
             return ActionResult.PASS;
