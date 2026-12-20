@@ -18,17 +18,24 @@ public class CaserClient implements ClientModInitializer {
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.TOOLS).register(entries -> {
             ItemStack terminal = new ItemStack(Items.NETHER_STAR);
             terminal.set(DataComponentTypes.CUSTOM_NAME,
-                    Text.literal("CASER Терминал").formatted(Formatting.GOLD, Formatting.BOLD));
+                    Text.literal("CASER Терминал").formatted(Formatting.AQUA, Formatting.BOLD));
             entries.add(terminal);
+
+            for (CaserArtifacts.ArtifactDef art : CaserArtifacts.ARTIFACTS.values()) {
+                entries.add(art.createStack());
+            }
         });
 
         UseItemCallback.EVENT.register((player, world, hand) -> {
             ItemStack stack = player.getStackInHand(hand);
             if (stack.isOf(Items.NETHER_STAR)) {
-                if (world.isClient) {
-                    MinecraftClient.getInstance().setScreen(new CaserScreen());
+                Text customName = stack.get(DataComponentTypes.CUSTOM_NAME);
+                if (customName != null && customName.getString().contains("CASER")) {
+                    if (world.isClient) {
+                        MinecraftClient.getInstance().setScreen(new CaserScreen());
+                    }
+                    return TypedActionResult.success(stack);
                 }
-                return TypedActionResult.success(stack);
             }
             return TypedActionResult.pass(stack);
         });
