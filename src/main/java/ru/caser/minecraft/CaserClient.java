@@ -9,7 +9,7 @@ import net.minecraft.util.TypedActionResult;
 public class CaserClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        ItemGroupEvents.modifyEntriesEvent(ItemGroups.TOOLS_AND_UTILITIES)
+        ItemGroupEvents.modifyEntriesEvent(ItemGroups.TOOLS)
             .register(entries -> entries.add(CaserMod.CASER));
 
         UseItemCallback.EVENT.register((player, world, hand) -> {
